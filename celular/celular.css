@@ -1,0 +1,5 @@
+/* Ajustes da tela do app quando roda no celular. */
+#norin-selo{position:fixed;z-index:99999;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));
+  border:0;border-radius:999px;padding:7px 12px;font:600 13px -apple-system,system-ui,sans-serif;
+  background:#1f2b47;color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.25);opacity:.92}
+#norin-selo.ok{background:#1d6b43}#norin-selo.pend{background:#8a6200}#norin-selo.off{background:#5b5b5b}

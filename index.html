@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Norinsane">
+<meta name="theme-color" content="#14213d">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>Norinsane</title>
+<style>
+  :root{--fundo:#0f1a30;--cartao:#17264a;--texto:#f2f4f8;--fraco:#aab4c8;--azul:#3d7bfd;--verde:#2fbf71;--verm:#ff5d5d}
+  *{box-sizing:border-box} html,body{margin:0;background:var(--fundo);color:var(--texto);font:17px/1.45 -apple-system,system-ui,sans-serif}
+  main{max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 28px) 20px 40px}
+  h1{font-size:26px;margin:6px 0 2px} .sub{color:var(--fraco);margin:0 0 22px}
+  .cartao{background:var(--cartao);border-radius:16px;padding:18px;margin:14px 0}
+  .cartao h2{font-size:18px;margin:0 0 8px} .cartao p{margin:6px 0;color:var(--fraco)}
+  button,.botao{display:block;width:100%;border:0;border-radius:12px;padding:15px;font:600 17px -apple-system,system-ui;margin:10px 0;color:#fff;background:var(--azul);text-align:center;text-decoration:none}
+  button.sec{background:#2b3b63} button.perigo{background:transparent;color:var(--verm);border:1px solid #5a2a3a}
+  button:disabled{opacity:.5}
+  input{width:100%;font:17px ui-monospace,monospace;padding:13px;border-radius:10px;border:1px solid #3a4a72;background:#0c1528;color:var(--texto)}
+  .barra{height:10px;background:#0c1528;border-radius:6px;overflow:hidden;margin:12px 0 4px}.barra i{display:block;height:100%;width:0;background:var(--verde);transition:width .3s}
+  .ok{color:var(--verde)} .erro{color:var(--verm)} ol{padding-left:20px;margin:6px 0} li{margin:6px 0}
+  .logo{width:64px;height:64px;border-radius:14px}
+</style>
+</head>
+<body>
+<main>
+  <img class="logo" src="/icone-192.png" alt="">
+  <h1>Norinsane</h1>
+  <p class="sub">Mnemônicos · Questões que errei · MontaBizu</p>
+  <div id="tela"><div class="cartao"><p>Abrindo…</p></div></div>
+</main>
+<script src="/celular/config.js"></script>
+<script src="/celular/idb.js"></script>
+<script src="/celular/dbx.js"></script>
+<script src="/celular/merge.js"></script>
+<script src="/celular/sync.js"></script>
+<script>
+const $tela = document.getElementById("tela");
+const MB = b => (b / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: b < 1e7 ? 1 : 0 }) + " MB";
+const quando = t => t ? new Date(t).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "nunca";
+const params = new URLSearchParams(location.search);
+const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+function tela(html) { $tela.innerHTML = html; }
+function entrarNoApp() { location.replace("/app/index.html"); }
+function comTempo(p, ms) { return Promise.race([p, new Promise((_, e) => setTimeout(() => e(new Error("tempo")), ms))]); }
+
+async function prepararSW() {
+  if (!("serviceWorker" in navigator)) throw new Error("Este navegador não tem o recurso de app offline.");
+  await navigator.serviceWorker.register("/sw.js");
+  await navigator.serviceWorker.ready;
+  if (!navigator.serviceWorker.controller)
+    await new Promise(ok => { navigator.serviceWorker.addEventListener("controllerchange", ok, { once: true }); setTimeout(ok, 3000); });
+}
+
+function telaInstalar() {
+  tela(`<div class="cartao"><h2>1º: ponha o ícone na tela de início</h2>
+    <ol><li>Toque em <b>Compartilhar</b> (o quadrado com a seta) aqui no Safari.</li>
+    <li>Toque em <b>Adicionar à Tela de Início</b> → <b>Adicionar</b>.</li>
+    <li>Feche o Safari e abra o <b>Norinsane</b> pelo ícone novo.</li></ol>
+    <p>O login e o download têm de ser feitos pelo ícone: o que fica aqui no Safari não passa para ele.</p></div>
+    <button class="sec" onclick="sessionStorage.setItem('naSafari','1');iniciar()">Continuar aqui mesmo assim</button>`);
+}
+
+async function telaLogin(erro) {
+  const link = await NDBX.linkDeLogin();
+  tela(`<div class="cartao"><h2>Conectar ao seu Dropbox</h2>
+    <ol><li>Toque em <b>Abrir o Dropbox</b> e entre na sua conta, se ele pedir.</li>
+    <li>Toque em <b>Permitir</b>. O Dropbox mostra um código.</li>
+    <li>Copie o código, volte aqui e cole abaixo.</li></ol>
+    <a class="botao" href="${link}" target="_blank" rel="noopener">Abrir o Dropbox</a>
+    <input id="codigo" placeholder="Cole o código aqui" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button id="conectar">Conectar</button>
+    <p id="msg" class="erro">${erro || ""}</p></div>`);
+  document.getElementById("conectar").onclick = async () => {
+    const c = document.getElementById("codigo").value.trim();
+    if (!c) return;
+    document.getElementById("msg").textContent = "Conectando…";
+    try { await NDBX.concluirLogin(c); await NDBX.raiz(); iniciar(); }
+    catch (e) { telaLogin(e.message); }
+  };
+}
+
+async function telaBaixar(man, primeira) {
+  const p = await NSYNC.plano(man);
+  tela(`<div class="cartao"><h2>${primeira ? "Baixar os seus mnemônicos" : "Tem atualização do Mac"}</h2>
+    <p>${p.falta.length.toLocaleString("pt-BR")} arquivos · <b>${MB(p.bytes)}</b>. Prefira o Wi-Fi.</p>
+    <p>Depois disso o app funciona sem internet.</p>
+    <div class="barra"><i id="barra"></i></div><p id="prog"></p>
+    <button id="baixar">Baixar agora</button>
+    ${primeira ? "" : '<button class="sec" onclick="entrarNoApp()">Entrar sem atualizar</button>'}</div>`);
+  document.getElementById("baixar").onclick = () => baixar(man);
+}
+async function baixar(man) {
+  const bt = document.getElementById("baixar"); if (bt) bt.disabled = true;
+  const prog = document.getElementById("prog"), barra = document.getElementById("barra");
+  try {
+    const r = await NSYNC.baixarConteudo(s => {
+      barra.style.width = (s.total ? 100 * s.feitos / s.total : 100) + "%";
+      prog.textContent = `${s.feitos.toLocaleString("pt-BR")} de ${s.total.toLocaleString("pt-BR")} · ${MB(s.feitosBytes)} de ${MB(s.bytes)}` + (s.erros ? ` · ${s.erros} falharam` : "");
+    }, man);
+    prog.textContent = "Puxando o seu estudo do Mac…";
+    await NSYNC.puxar();
+    if (r.erros) { prog.innerHTML = `<span class="erro">${r.erros} arquivos não vieram. Toque em Baixar de novo para tentar só esses.</span>`; if (bt) bt.disabled = false; return; }
+    entrarNoApp();
+  } catch (e) {
+    if (e.semLogin) return telaLogin();
+    prog.innerHTML = `<span class="erro">${e.message}</span>`; if (bt) bt.disabled = false;
+  }
+}
+
+async function telaMenu() {
+  const r = await NSYNC.resumo();
+  tela(`<div class="cartao"><h2>Sincronia com o Mac</h2>
+      <p>Último estudo puxado do Mac: <b>${quando(r.puxado)}</b></p>
+      <p>Último envio para o Mac: <b>${quando(r.empurrado)}</b>${r.sujo ? ` · <span class="erro">tem estudo esperando internet</span>` : ""}</p>
+      <p>Conteúdo baixado: <b>${r.baixado ? quando(r.baixado.quando) : "não"}</b></p>
+      <p id="msg"></p>
+      <button onclick="entrarNoApp()">Voltar a estudar</button>
+      <button class="sec" id="sinc">Sincronizar agora</button>
+      <button class="sec" id="atual">Procurar atualização de cards e imagens</button></div>
+    <div class="cartao"><p>No Mac, o estudo do celular entra quando você abre ou dá ⌘R na aba Mnemônicos do Norinsane.</p>
+      <button class="perigo" id="sair">Desconectar do Dropbox</button></div>`);
+  const msg = document.getElementById("msg");
+  document.getElementById("sinc").onclick = async () => {
+    msg.textContent = "Sincronizando…";
+    try { await NSYNC.puxar(); msg.innerHTML = '<span class="ok">Tudo em dia.</span>'; }
+    catch (e) { msg.innerHTML = `<span class="erro">${e.message}</span>`; }
+  };
+  document.getElementById("atual").onclick = async () => {
+    msg.textContent = "Procurando…";
+    try { const man = await NSYNC.manifesto(); const p = await NSYNC.plano(man);
+      if (!p.falta.length) msg.innerHTML = '<span class="ok">Nada novo.</span>'; else telaBaixar(man, false); }
+    catch (e) { msg.innerHTML = `<span class="erro">${e.message}</span>`; }
+  };
+  document.getElementById("sair").onclick = async () => {
+    if (!confirm("Desconectar do Dropbox? O estudo que ainda não foi enviado continua guardado no celular.")) return;
+    await NDBX.sair(); iniciar();
+  };
+}
+
+async function iniciar() {
+  try { await prepararSW(); }
+  catch (e) { tela(`<div class="cartao"><p class="erro">${e.message}</p></div>`); return; }
+  if (!standalone && !sessionStorage.getItem("naSafari") && /iPhone|iPad/.test(navigator.userAgent)) return telaInstalar();
+  if (!await NDBX.logado()) return telaLogin();
+  const baixado = await NDB.get("arq:baixado");
+  if (!baixado) {
+    tela('<div class="cartao"><p>Vendo o tamanho do pacote…</p></div>');
+    try { return telaBaixar(await NSYNC.manifesto(), true); }
+    catch (e) { if (e.semLogin) return telaLogin(); tela(`<div class="cartao"><p class="erro">${e.message}</p><button onclick="iniciar()">Tentar de novo</button></div>`); return; }
+  }
+  if (params.has("menu")) return telaMenu();
+  if (!navigator.onLine) return entrarNoApp();
+  tela('<div class="cartao"><p>Sincronizando com o Mac…</p></div>');
+  try {
+    await comTempo(NSYNC.puxar(), 12000);
+    const man = await comTempo(NSYNC.manifesto(), 6000);
+    const p = await NSYNC.plano(man);
+    if (p.falta.length && p.bytes < 40e6) {
+      tela('<div class="cartao"><p>Baixando novidades do Mac…</p><div class="barra"><i id="barra"></i></div><p id="prog"></p></div>');
+      return baixar(man);
+    }
+    if (p.falta.length) return telaBaixar(man, false);
+  } catch (e) { if (e.semLogin) return telaLogin(); }
+  entrarNoApp();
+}
+iniciar();
+</script>
+</body>
+</html>
