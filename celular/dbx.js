@@ -14,7 +14,10 @@ self.NDBX = (() => {
 
   /* Login sem redirecionamento: o Dropbox mostra um código e você cola no app.
      (No ícone da tela de início do iPhone, voltar de outro site para o app é instável.) */
-  async function linkDeLogin() {
+  async function linkDeLogin(novo) {
+    // Mantém o mesmo link enquanto o login não termina: se o app recarregar no meio, o código continua valendo.
+    const salvo = await NDB.get("dbx:link");
+    if (!novo && salvo && await NDB.get("dbx:verifier")) return salvo;
     const bytes = crypto.getRandomValues(new Uint8Array(48));
     const verifier = b64url(bytes);
     const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
@@ -24,6 +27,7 @@ self.NDBX = (() => {
       client_id: CFG.appKey, response_type: "code", code_challenge: challenge,
       code_challenge_method: "S256", token_access_type: "offline"
     });
+    await NDB.set("dbx:link", u.toString());
     return u.toString();
   }
 
@@ -43,7 +47,7 @@ self.NDBX = (() => {
       code_verifier: verifier });
     await NDB.set("dbx:auth", { access: j.access_token, refresh: j.refresh_token,
       expira: Date.now() + (j.expires_in - 120) * 1000, conta: j.account_id });
-    await NDB.del("dbx:verifier");
+    await NDB.del("dbx:verifier"); await NDB.del("dbx:link");
   }
 
   let renovando = null;
