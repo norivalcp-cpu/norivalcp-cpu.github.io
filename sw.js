@@ -2,7 +2,7 @@
    - Serve a tela do app (index.html e scripts) e as imagens a partir do cache do aparelho.
    - Faz o papel do servidor.py do Mac nas rotas de estudo (api/...), guardando no aparelho.
    - O que falta no cache e houver internet: busca no Dropbox na hora. */
-const VERSAO = "casca-2026-12-14a";
+const VERSAO = "casca-2026-12-14b";
 importScripts("/celular/config.js", "/celular/idb.js", "/celular/dbx.js", "/celular/merge.js", "/celular/qerr.js");
 
 const CASCA = ["/", "/index.html", "/manifest.webmanifest", "/icone-192.png", "/icone-512.png", "/apple-touch-icon.png",

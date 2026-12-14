@@ -68,19 +68,25 @@ function telaInstalar() {
 async function telaLogin(erro) {
   const link = await NDBX.linkDeLogin();
   tela(`<div class="cartao"><h2>Conectar ao seu Dropbox</h2>
-    <ol><li>Toque em <b>Abrir o Dropbox</b> e entre na sua conta, se ele pedir.</li>
-    <li>Toque em <b>Permitir</b>. O Dropbox mostra um código.</li>
+    <ol><li>Toque em <b>Abrir o Dropbox</b> e toque em <b>Permitir</b>. O Dropbox mostra um código.</li>
     <li>Copie o código, volte aqui e cole abaixo.</li></ol>
     <a class="botao" href="${link}" target="_blank" rel="noopener">Abrir o Dropbox</a>
+    <p>Sem a senha do Dropbox no celular? Toque em <b>Copiar o link</b>, cole no Safari do Mac (onde você já está logado),
+    clique em Permitir, copie o código lá e cole aqui. A área de transferência passa do Mac para o iPhone sozinha.</p>
+    <button class="sec" id="copiar">Copiar o link</button>
     <input id="codigo" placeholder="Cole o código aqui" autocomplete="off" autocapitalize="off" spellcheck="false">
     <button id="conectar">Conectar</button>
     <p id="msg" class="erro">${erro || ""}</p></div>`);
+  document.getElementById("copiar").onclick = async () => {
+    try { await navigator.clipboard.writeText(link); document.getElementById("copiar").textContent = "Link copiado ✓"; }
+    catch (e) { prompt("Copie este link:", link); }
+  };
   document.getElementById("conectar").onclick = async () => {
     const c = document.getElementById("codigo").value.trim();
     if (!c) return;
     document.getElementById("msg").textContent = "Conectando…";
     try { await NDBX.concluirLogin(c); await NDBX.raiz(); iniciar(); }
-    catch (e) { telaLogin(e.message); }
+    catch (e) { if (/missing_scope|scope/i.test(e.message)) return telaLogin("Falta marcar as permissões do app no Dropbox (files.content.read/write, files.metadata.read)."); telaLogin(e.message); }
   };
 }
 
